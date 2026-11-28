@@ -11,3 +11,6 @@ export const sourceFields = [
   "plan_notes",
   "about_copy",
 ];
+
+// Only this existing product PR can host the time-limited fictional sample.
+export const samplePreviewOrigin = "https://deploy-preview-87--detailplatform-admin-test.netlify.app";

@@ -1,6 +1,9 @@
 import { ownerDraft } from "./ownerDraftAccess.js";
 import { generateOwnerSuggestions } from "./ownerSuggestions.js";
 
+import { samplePreviewOrigin } from "./ownerSuggestionFields.js";
+
+const liveOrigin = "https://detailingplatform.com";
 const projects = new Set([
   "https://kguqylyzgyzfktkfnhjb.supabase.co",
   "https://txskfjumploppqajbmxx.supabase.co",
@@ -12,6 +15,7 @@ function sampleWindow(value, projectUrl, actor, revision) {
   try {
     const w = JSON.parse(value);
     return /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(w.id) &&
+      (w.origin === liveOrigin || w.origin === samplePreviewOrigin) &&
       w.project === projectUrl && w.actor === actor && w.revision === revision &&
       Number.isSafeInteger(w.opensAt) && w.opensAt <= Date.now() && Date.now() < w.opensAt + 300000 ? w : null;
   } catch { return null; }
@@ -41,11 +45,16 @@ export async function ownerIntakeSuggestions(req, {
   const flags = {
     enabled: env("OWNER_DRAFT_ENABLED"), owner: env("OWNER_DRAFT_USER_ID"),
     business: env("OWNER_DRAFT_BUSINESS_ID"), suggestions: "review",
+    origin: sample ? sample.origin : liveOrigin,
   };
   return ownerDraft(req, {
     flags, requireMember, markedPreview, preflight,
     async json(body, status) {
       if (body.suggestions === true) {
+        if (sample) {
+          const admin = await db.from("platform_admins").select("user_id").eq("user_id", body.owner).maybeSingle();
+          if (admin.error || admin.data?.user_id !== body.owner) return reply({ error: "not_found" }, 404);
+        }
         // After owner admission, disclose availability only for the reviewed Gemini configuration.
         const { data, error } = await db.from("shop_ai_config").select("revision,preferred_provider")
           .eq("singleton", true).single();

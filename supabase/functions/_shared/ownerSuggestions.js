@@ -137,6 +137,7 @@ export async function generateOwnerSuggestions(body, member, deps) {
     model,
     apiKey,
     grounding: false,
+    disableGeminiRequestStorage: true,
     maxTokens: deps.maxTokens,
     strictPilotEvidence: true,
     send: providerFetch,

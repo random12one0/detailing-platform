@@ -101,9 +101,10 @@ async function http(url, opts={}) {
   try { raw=JSON.parse((await child).stdout); } catch { throw Error("Fixture HTTP connection failed for "+new URL(url).host); }
   return new Response(raw.body,{status:raw.status,headers:raw.headers});
 }
-async function call(base, token, body={action:"status"}) {
+const preview = "https://deploy-preview-87--detailplatform-admin-test.netlify.app";
+async function call(base, token, body={action:"status"}, origin="https://detailingplatform.com") {
   const r=await http(base+"/functions/v1/"+(base.includes("old:") ? "owner-draft" : "owner-intake-suggestions"),{method:"POST",headers:{
-    "content-type":"application/json",origin:"https://detailingplatform.com",...(token?{authorization:"Bearer "+token}:{})},
+    "content-type":"application/json",origin,...(token?{authorization:"Bearer "+token}:{})},
     body:JSON.stringify(body)});
   return {status:r.status,cache:r.headers.get("cache-control"),data:await r.json()};
 }
@@ -153,7 +154,7 @@ try {
     const windowId=randomUUID();
     services.b=edge("candidate",owner.id,business);
     Object.assign(services.b.environment,{OWNER_INTAKE_NOTES_MODE:"sample",OWNER_INTAKE_NOTES_REVISION:"3",
-      OWNER_INTAKE_SAMPLE_WINDOW:JSON.stringify({id:windowId,opensAt:Date.now(),project:"https://"+fixtureRef+".supabase.co",actor:owner.id,revision:3})});
+      OWNER_INTAKE_SAMPLE_WINDOW:JSON.stringify({id:windowId,origin:preview,opensAt:Date.now(),project:"https://"+fixtureRef+".supabase.co",actor:owner.id,revision:3})});
     services.failed=edge("candidate",owner.id,business);
     Object.assign(services.failed.environment,{OWNER_INTAKE_NOTES_MODE:"review",OWNER_INTAKE_NOTES_REVISION:"3",FIXTURE_PROVIDER_UNAVAILABLE:"1"});
     services.off=edge("candidate",owner.id,business);
@@ -169,24 +170,31 @@ try {
     assert.equal((await call(review,owner.token,{...access,action:"run"})).status,404);
     assert.equal((await call(off,owner.token,access)).status,404);
     const sample=await readyEdge("b"), failed=await readyEdge("failed");
-    const admitted=await call(sample,owner.token,access);
+    const fromPreview=(body,token=owner.token)=>call(sample,token,body,preview);
+    const admitted=await fromPreview(access);
+    assert.equal((await call(review,owner.token,access,preview)).status,404);
+    assert.equal((await call(manual,owner.token,access,preview)).status,404);
+    assert.equal((await call(sample,owner.token,access)).status,404);
+    assert.equal((await call(sample,owner.token,access,"https://deploy-preview-88--detailplatform-admin-test.netlify.app")).status,404);
     const sampleBody={...access,action:"suggest",confirmed:true,requestId:randomUUID(),answers:{menu_notes:admitted.data.sampleNote},language:"en"};
     assert.equal(admitted.data.sampleNote,"We serve Mesa. Our tagline is Care by hand.");
     for (const route of [sample,review]){
-      for (const token of [null,other.token]) assert.equal((await call(route,token,sampleBody)).status,404);
-      assert.equal((await call(route,owner.token,{...sampleBody,business_id:otherShop})).status,404);
+      const origin=route===sample ? preview : "https://detailingplatform.com";
+      for (const token of [null,other.token]) assert.equal((await call(route,token,sampleBody,origin)).status,404);
+      assert.equal((await call(route,owner.token,{...sampleBody,business_id:otherShop},origin)).status,404);
     }
-    assert.equal((await call(sample,owner.token,{...sampleBody,answers:{menu_notes:"A different fictional shop"}})).status,400);
+    assert.equal((await fromPreview({...sampleBody,answers:{menu_notes:"A different fictional shop"}})).status,400);
     assert.equal((await call(review,owner.token,{...sampleBody,answers:{menu_notes:"Contact guest@example.invalid"}})).status,400);
     await sql("delete from platform_admins where user_id='"+owner.id+"';");
-    assert.equal((await call(sample,owner.token,sampleBody)).status,404);
+    assert.equal((await fromPreview(access)).status,404);
+    assert.equal((await fromPreview(sampleBody)).status,404);
     assert.equal((await call(review,owner.token,access)).data.suggestions,true);
     await sql("insert into platform_admins(user_id) values('"+owner.id+"');");
     assert.equal(await attempts("a")+await attempts("b"),0);
     await (await import("./lib/walkReviewedWebsite.mjs")).walk({business,owner,auth,http,review,off,manual,call,dummyKey,wrap,sample,failed});
     assert.equal(await attempts("a"),1);
     assert.equal(await snapshot(),before);
-    assert.equal((await call(sample,owner.token,{...sampleBody,requestId:randomUUID()})).status,429);
+    assert.equal((await fromPreview({...sampleBody,requestId:randomUUID()})).status,429);
     assert.equal(await attempts("b"),1);
     assert.equal(await attempts("failed"),1);
     assert.equal(await sql("select count(*) from platform_admin_events where action='owner_intake_sample_attempt';"),"1");
@@ -194,10 +202,10 @@ try {
     expired.opensAt=Date.now()-300001;
     services.b.environment.OWNER_INTAKE_SAMPLE_WINDOW=JSON.stringify(expired);
     writeCompose(); await compose("up","-d","--force-recreate","b");
-    assert.equal((await call(await readyEdge("b"),owner.token,access)).status,404);
+    assert.equal((await call(await readyEdge("b"),owner.token,access,preview)).status,404);
     delete services.b.environment.OWNER_INTAKE_NOTES_MODE;
     writeCompose(); await compose("up","-d","--force-recreate","b");
-    assert.equal((await call(await readyEdge("b"),owner.token,sampleBody)).status,404);
+    assert.equal((await call(await readyEdge("b"),owner.token,sampleBody,preview)).status,404);
     console.log("Restricted sample: one fixed input and one claim; expired, replayed, cross-shop and disarmed requests refused. Provider failure preserved the manual draft.");
 } finally {
   if(created) {

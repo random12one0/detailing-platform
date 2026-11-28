@@ -194,6 +194,7 @@ export async function extractWithProvider({
   website,
   send = fetch,
   maxTokens = 6500,
+  disableGeminiRequestStorage = false,
 }) {
   if (!validModel(model)) throw Error("unsupported");
   const domain = website
@@ -323,6 +324,7 @@ export async function extractWithProvider({
     "models/" + encodeURIComponent(model) + ":generateContent",
     apiKey,
     {
+      ...(disableGeminiRequestStorage ? { store: false } : {}),
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: input }] }],
       generationConfig: {

@@ -15,6 +15,7 @@ globalThis.fetch = async (input, init) => {
     throw Error("Denied fixture transport");
   }
   const body = await request.json();
+  if (body.store !== false || Object.hasOwn(body.generationConfig ?? {}, "store")) throw Error("Missing request-level storage opt-out");
   if (body.tools || !body.generationConfig?.responseJsonSchema) throw Error("Unexpected provider request");
   console.log("LOCAL_GEMINI_ATTEMPT");
   if (["review","sample"].includes(Deno.env.get("OWNER_INTAKE_NOTES_MODE"))) {

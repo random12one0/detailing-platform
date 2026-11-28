@@ -14,17 +14,18 @@ export async function walk({business,owner,auth,http,review,off,manual,call,dumm
     const page=await ctx.newPage(), errors=[];
     page.on("pageerror",e=>errors.push(e.message));
     await ctx.routeWebSocket("**/*",socket=>socket.close());
-    let generations=0, currentReview=review;
+    const preview = "https://deploy-preview-87--detailplatform-admin-test.netlify.app";
+    let generations=0, currentReview=review, activeOrigin=app;
     async function respond(route) {
       const request=route.request(), u=new URL(request.url()), path=u.pathname;
-      if(u.origin===app) {
+      if(u.origin===activeOrigin) {
         const file=resolve(dist,"."+(/^\/ex[1-5]\/?$/.test(path) ? path.replace(/\/$/,"")+"/index.html" : !extname(path)?"/index.html":path));
         assert.ok(file.startsWith(dist+sep));
         try{return await route.fulfill({body:await readFile(file),contentType:types[extname(file)]||"application/octet-stream"});}
         catch {return route.fulfill({status:404,body:""});}
       }
       if(u.origin!==api) { if(u.hostname.endsWith(".example")) throw Error("Unexpected website request"); return route.abort(); }
-      const headers={"access-control-allow-origin":app,"access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS, HEAD"};
+      const headers={"access-control-allow-origin":activeOrigin,"access-control-allow-headers":"*","access-control-allow-methods":"GET, POST, OPTIONS, HEAD"};
       const reply=(body,status=200)=>route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(body)});
       if(request.method()==="OPTIONS")return reply({});
       if(path.startsWith("/auth/v1/")){
@@ -36,11 +37,11 @@ export async function walk({business,owner,auth,http,review,off,manual,call,dumm
         return reply(await r.json(),r.status);
       }
       if(path.endsWith("/owner-draft") || path.endsWith("/owner-intake-suggestions")){
-        assert.equal(request.headers().origin,app);
+        assert.equal(request.headers().origin,activeOrigin);
         const token=(request.headers().authorization||"").replace(/^Bearer /,"");
         const body=request.postDataJSON(), isReview=path.endsWith("/owner-intake-suggestions");
         if(body.action==="suggest"){assert.ok(isReview);generations++;}
-        const r=await call(isReview?currentReview:manual,token,body);
+        const r=await call(isReview?currentReview:manual,token,body,activeOrigin);
         assert.ok(!JSON.stringify(r.data).includes(dummyKey) && !JSON.stringify(r.data).includes(wrap));
         return reply(r.data,r.status);
       }
@@ -162,17 +163,22 @@ export async function walk({business,owner,auth,http,review,off,manual,call,dumm
     await button("Save website draft",site).click();await site.getByText("Draft saved on this device.",{exact:true}).waitFor();
     assert.equal(generations,1);
     const kept=await saved();
-    currentReview=sample;
-    await page.reload();await form.getByLabel("Business name").waitFor();await button("Review setup",form).click();
+    currentReview=sample;activeOrigin=preview;
+    await page.goto(preview+"/app");
+    await page.locator('input[type="email"]').fill(owner.email);
+    await page.locator('input[type="password"]').fill(owner.password);
+    await button("Sign in").click();await form.getByLabel("Business name").waitFor();await button("Review setup",form).click();
     await panel.getByText("Sample check. Only the fictional note below can be sent.").waitFor();
     assert.equal(await panel.getByRole("checkbox").count(),1);
     assert.equal(await send.isEnabled(),false);
     await panel.getByRole("checkbox").check();await send.click();
     await panel.getByRole("heading",{name:"Suggested settings"}).waitFor();
+    assert.equal(await panel.getByRole("checkbox",{name:/Cities or service area.*Mesa/}).count(),1);
+    assert.equal(await panel.getByRole("checkbox",{name:/Tagline.*Care by hand/}).count(),1);
     assert.equal(await button("Use selected answers",panel).isEnabled(),false);
-    assert.deepEqual(await saved(),kept);
-    currentReview=failed;
-    await page.reload();await form.getByLabel("Business name").waitFor();await button("Review setup",form).click();
+    assert.equal(await saved(),null);
+    currentReview=failed;activeOrigin=app;
+    await page.goto(app+"/app");await form.getByLabel("Business name").waitFor();await button("Review setup",form).click();
     await panel.getByRole("checkbox",{name:/We serve Mesa/}).check();await send.click();
     await panel.getByRole("status").filter({hasText:/continue manually/i}).waitFor();
     assert.deepEqual(await saved(),kept);
