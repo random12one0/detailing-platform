@@ -1,7 +1,14 @@
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 export async function ownerDraft(
   req,
-  { flags, requireMember, markedPreview, json, preflight },
+  {
+    flags,
+    requireMember,
+    markedPreview,
+    json,
+    preflight,
+    generate,
+  },
 ) {
   if (req.method === "OPTIONS") return preflight();
   if (req.method !== "POST") return json({ error: "method" }, 405);
@@ -23,8 +30,10 @@ export async function ownerDraft(
     } catch {
       return json({ error: "invalid_request" }, 400);
     }
-    if (b?.action !== "access" || b.business_id !== flags.business)
-      return deny();
+    const suggestionsEnabled =
+      flags.suggestions === "review" && typeof generate === "function";
+    if (b?.business_id !== flags.business ||
+        (b.action !== "access" && !(suggestionsEnabled && b.action === "suggest"))) return deny();
     const m = await requireMember(req, flags.business, { allowUnpaid: true });
     if (
       m?.role !== "owner" ||
@@ -38,7 +47,27 @@ export async function ownerDraft(
       )
     )
       return deny();
-    return json({ owner: m.userId, business: m.businessId, mode: "off" });
+    if (b.action === "access")
+      return json({
+        owner: m.userId,
+        business: m.businessId,
+        mode: suggestionsEnabled ? "review" : "off",
+        ...(suggestionsEnabled ? { suggestions: true } : {}),
+      });
+    try {
+      return json(await generate(b, m));
+    } catch (err) {
+      const statuses = {
+        denied: 404,
+        invalid_request: 400,
+        contact_data: 400,
+        rate_limited: 429,
+      };
+      const code = Object.hasOwn(statuses, err?.message)
+        ? err.message
+        : "unavailable";
+      return json({ error: code }, statuses[code] || 503);
+    }
   } catch {
     return deny();
   }

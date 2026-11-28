@@ -8,6 +8,34 @@ Object.assign(appEs, {
   "Save your shop draft, then open Website draft. Answers you edit there take priority.": "Guarda el borrador del negocio y abre el borrador del sitio web. Se conserva lo que edites allí.",
   "Website address from your saved shop setup.": "Dirección web guardada en la configuración de tu negocio.",
   "Another tab saved a different website draft. Copy your edits before reopening it.": "Otra pestaña guardó una versión diferente del sitio. Copia tus cambios antes de volver a abrirlo.",
+  "Check these menu items in Catalog": "Revisa estos servicios o extras en el catálogo",
+  "Remove email addresses, phone numbers, and customer lists from the selected notes.":
+    "Elimina los correos, los teléfonos y las listas de clientes de las notas seleccionadas.",
+  "The request limit was reached. You can still fill out the form manually.":
+    "Se alcanzó el límite de solicitudes. Puedes completar el formulario manualmente.",
+  "Answer what you know. At review, you can choose which notes to share for suggestions.":
+    "Responde lo que sepas. Al revisar, puedes elegir qué notas compartir para recibir sugerencias.",
+  "Setup suggestions": "Sugerencias de configuración",
+  "Gemini will receive only the notes you check below. Leave out customer information.":
+    "Gemini recibirá solo las notas que marques abajo. Omite los datos de clientes.",
+  "Sample check. Only the fictional note below can be sent.": "Prueba de ejemplo. Solo se puede enviar la nota ficticia de abajo.",
+  "Sample note": "Nota de ejemplo",
+  "Google may use notes sent on its free tier to improve its products.": "Google puede usar las notas enviadas en su nivel gratuito para mejorar sus productos.",
+  "How Google uses these notes": "Cómo usa Google estas notas",
+  "Send selected notes to Gemini": "Enviar las notas seleccionadas a Gemini",
+  "Suggested settings": "Configuración sugerida",
+  "Keeping your answer.": "Se conserva tu respuesta.",
+  "Your answer": "Tu respuesta",
+  "No supported settings were found.": "No se encontraron ajustes compatibles.",
+  "Needs clarification": "Falta aclarar",
+  "Use selected answers":
+    "Usar las respuestas seleccionadas",
+  "Could not complete this step. Review your answers or continue manually.":
+    "No se pudo completar este paso. Revisa tus respuestas o continúa manualmente.",
+  "Selected answers added. Save your draft to keep them.":
+    "Se agregaron las respuestas seleccionadas. Guarda el borrador para conservarlas.",
+  "This draft changed in another tab. Reopen it before saving.":
+    "El borrador cambió en otra pestaña. Vuelve a abrirlo antes de guardarlo.",
   "Review this sample draft": "Revisar este borrador de ejemplo",
   "Simulated draft": "Borrador simulado",
   "Back to my draft": "Volver a mi borrador",
