@@ -6,6 +6,7 @@
 // Settings-style writes (services, hours, promo codes, gallery, branding)
 // go straight to the database through RLS — deliberately not over-engineered.
 
+import { samplePreviewOrigin } from "../../../supabase/functions/_shared/ownerSuggestionFields.js";
 import { supabase } from "./supabase.js";
 import { guardWrite } from "./preview.js";
 import { downloadBlob } from "./platform.js";
@@ -87,7 +88,15 @@ export async function downloadOwnerIcs(bookingId) {
 }
 
 export const api = {
-  ownerDraft: (business_id, action, body = {}) => callFn("owner-draft", { ...body, business_id, action }),
+  ownerIntakeSuggestions: (business_id, action, body = {}) => callFn("owner-intake-suggestions", { ...body, business_id, action }),
+  ownerDraft: async (business_id, action, body = {}) => {
+    if (action === "access" && location.origin === samplePreviewOrigin) {
+      const access = await callFn("owner-intake-suggestions", { business_id, action });
+      if (!access.sampleNote || !access.suggestions) throw Error("not_found");
+      return access;
+    }
+    return callFn("owner-draft", { ...body, business_id, action });
+  },
   // Booking writes — the one write path. Through the core's transport, like
   // every tenant site.
   createBooking: (businessSlug, payload) => bookingTransport.createBooking(businessSlug, payload),

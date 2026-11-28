@@ -12,8 +12,9 @@ import {
 } from "../../../supabase/functions/_shared/setupQuestions.js";
 import { t } from "../lib/appI18n.js";
 
-import { websiteFields } from "./website.js";
 import { draftCopies, sameCopies, saveAnswers } from "./storage.js";
+import { websiteFields } from "./website.js";
+import Suggestions from "./Suggestions.jsx";
 import "../components/shop-questions.css";
 
 
@@ -44,12 +45,15 @@ export default function Form(props) {
   return <Questions {...props} storageKey={key} initial={initial} />;
 }
 
-function Questions({ business, owner, call, storageKey: key, initial }) {
+function Questions({ business, owner, call, suggestionsEnabled, sampleNote, storageKey: key, initial }) {
   const original = useRef(initial);
+  const touched = useRef(new Set());
   const [answers, setAnswers] = useState(() => {
       try {
         const stored = original.current.current ?? original.current.legacy;
-        return cleanAnswers(stored ? JSON.parse(stored) : {});
+        const parsed = stored ? JSON.parse(stored) : {};
+        touched.current = new Set(Object.keys(parsed));
+        return cleanAnswers(parsed);
       } catch {
         return {};
       }
@@ -97,6 +101,7 @@ function Questions({ business, owner, call, storageKey: key, initial }) {
     setNote("");
   }
   function change(k, v) {
+    touched.current.add(k);
     setAnswers((a) => ({ ...a, [k]: v }));
     setSaved(false);
     setNote("");
@@ -117,18 +122,27 @@ function Questions({ business, owner, call, storageKey: key, initial }) {
       return null;
     }
   }
+  async function persist(clean) {
+    const session = await call("access");
+    if (session.owner !== owner || session.business !== business.id) throw Error();
+    const cleared = Object.fromEntries(
+      [...touched.current].filter(k => !(k in clean)).map(k => [k, null]),
+    );
+    try {
+      original.current = await saveAnswers(key, original.current, JSON.stringify({ ...cleared, ...clean }));
+    } catch (error) {
+      if (error.message === "changed") { setStale(true); setNote(""); }
+      throw error;
+    }
+    setSaved(true);
+    setStale(false);
+  }
   async function save() {
     const clean = validate();
     if (!clean || saving) return;
     setSaving(true);
     try {
-      const session = await call("access");
-      if (session.owner !== owner || session.business !== business.id)
-        throw Error();
-      const next = JSON.stringify(clean);
-      original.current = await saveAnswers(key, original.current, next);
-      setStale(false);
-      setSaved(true);
+      await persist(clean);
       setNote(t("Draft saved on this device."));
     } catch (error) {
       if (error.message === "changed") { setStale(true); setNote(""); }
@@ -138,6 +152,15 @@ function Questions({ business, owner, call, storageKey: key, initial }) {
     } finally {
       setSaving(false);
     }
+  }
+  const locked = (k) => stale || touched.current.has(k) || Object.hasOwn(answers, k);
+  function applySuggestions(picked) {
+    if (saving || Object.keys(picked).some(locked)) throw Error("changed");
+    const accepted = cleanAnswers(picked);
+    for (const key of Object.keys(accepted)) touched.current.add(key);
+    setAnswers(current => ({ ...current, ...accepted }));
+    setSaved(false);
+    setNote("");
   }
   if (chooseCopy && !stale) {
     return (
@@ -160,6 +183,7 @@ function Questions({ business, owner, call, storageKey: key, initial }) {
                   : raw}</pre>
               </details>
               <button className="btn" disabled={!parsed} onClick={() => {
+                touched.current = new Set(Object.keys(JSON.parse(raw)));
                 setAnswers(parsed);
                 setChooseCopy(false);
               }}>{t(action)}</button>
@@ -233,12 +257,25 @@ function Questions({ business, owner, call, storageKey: key, initial }) {
           {step === 0 && (
             <p className="sq-note">
               {t(
-                "Answer what you know. You can skip any section. Your draft stays in this browser.",
+                suggestionsEnabled
+                  ? "Answer what you know. At review, you can choose which notes to share for suggestions."
+                  : "Answer what you know. You can skip any section. Your draft stays in this browser.",
               )}
             </p>
           )}
           {reviewing ? (
             <div className="sq-body">
+              {suggestionsEnabled && (
+                <Suggestions
+                  key={sampleNote || "review"}
+                  sampleNote={sampleNote}
+                  answers={answers}
+                  locked={locked}
+                  call={call}
+                  apply={applySuggestions}
+                  display={display}
+                />
+              )}
               {Object.keys(websiteFields).some(k => answers[k] != null && answers[k] !== "") && (
                 <details className="sq-summary sq-manual">
                   <summary>{t("Shop answers your website can reuse")}</summary>

@@ -23,12 +23,15 @@ function websiteValue(value) {
 }
 export default function OwnerDraft({ owner, business, signOut }) {
   const [access, setAccess] = useState(null),
+    [providerAccess, setProviderAccess] = useState(null),
     [page, setPage] = useState("shop"),
     [website, setWebsite] = useState(null),
     [websiteError, setWebsiteError] = useState(false);
   const key = "dp.ownerSetup.v1." + owner + "." + business.id;
   const call = useCallback(
-    (action, body = {}) => api.ownerDraft(business.id, action, body),
+    (action, body = {}) => action === "suggest"
+      ? api.ownerIntakeSuggestions(business.id, action, body)
+      : api.ownerDraft(business.id, action, body),
     [business.id],
   );
   const authorize = useCallback(async () => {
@@ -53,6 +56,18 @@ export default function OwnerDraft({ owner, business, signOut }) {
       window.removeEventListener("focus", refresh);
     };
   }, [authorize]);
+  useEffect(() => {
+    let current = true;
+    if (access?.owner === owner && access?.business === business.id) {
+      api.ownerIntakeSuggestions(business.id, "access").then(
+        result => { if (current) setProviderAccess(result); },
+        () => { if (current) setProviderAccess(null); },
+      );
+    } else {
+      setProviderAccess(null);
+    }
+    return () => { current = false; };
+  }, [access, owner, business.id]);
 
   async function open(p) {
     try {
@@ -138,6 +153,9 @@ export default function OwnerDraft({ owner, business, signOut }) {
       <div hidden={page !== "shop"}>
         <Form
           key={key}
+          sampleNote={providerAccess?.sampleNote}
+          suggestionsEnabled={providerAccess?.owner === owner && providerAccess.business === business.id &&
+            providerAccess.mode === "review" && providerAccess.suggestions === true}
           owner={owner}
           business={business}
           call={call}

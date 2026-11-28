@@ -34,6 +34,19 @@ function nearby(label, quote) {
   if (start < 0) return "";
   return quote.slice(start).split(/(?:[.;\n](?!\d)|,\s*(?=[\p{L}]))/u)[0];
 }
+// The dashboard has one online-change cutoff. Distinct deadlines in the same
+// policy require an owner decision, even if the model quotes only one clause.
+export function conflictingChangeNotice(text) {
+  if (!/cancel/i.test(text) || !/reschedul|reprogram/i.test(text)) return false;
+  const minutes = new Set();
+  for (const [, number, unit] of text.matchAll(
+    /\b(\d+(?:\.\d+)?)\s*(hours?|hrs?|horas?|days?|d[ií]as?|minutes?|mins?|minutos?)\b/gi,
+  )) {
+    const multiplier = /^d/i.test(unit) ? 1440 : /^h/i.test(unit) ? 60 : 1;
+    minutes.add(Number(number) * multiplier);
+  }
+  return minutes.size > 1;
+}
 export function evidencedDraftValue(key, value, quote, answers) {
   const fees = answers.size_details || "";
   if (key === "size_mode") {

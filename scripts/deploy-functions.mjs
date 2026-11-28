@@ -7,11 +7,12 @@
 // self-contained under the function's own root.
 //
 // Requires env: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF
-// Usage: node scripts/deploy-functions.mjs [fn ...]   (default: all)
+// Usage: node scripts/deploy-functions.mjs [fn ...]   (default: all except the explicitly released owner-intake-suggestions)
 
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { sharedFor } from "./lib/sharedDeps.mjs";
 
 const { SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF } = process.env;
 if (!SUPABASE_ACCESS_TOKEN || !SUPABASE_PROJECT_REF) {
@@ -113,7 +114,7 @@ const all = (await readdir(fnRoot, { withFileTypes: true }))
   .filter((d) => d.isDirectory() && d.name !== "_shared")
   .map((d) => d.name)
   .sort();
-const targets = process.argv.length > 2 ? process.argv.slice(2) : all;
+const targets = process.argv.length > 2 ? process.argv.slice(2) : all.filter(fn => fn !== "owner-intake-suggestions");
 
 // `.js` AS WELL AS `.ts`, since roadmap 2.11 step 6 stage 6 put
 // `_shared/brandColor.js` here — a plain ESM module with no Deno API in it,
@@ -155,7 +156,10 @@ for (const fn of targets) {
     }),
   );
   form.append("file", new Blob([rewritten], { type: "application/typescript" }), "index.ts");
-  for (const sf of sharedFiles) {
+  const files = fn === "owner-intake-suggestions"
+    ? (await sharedFor(fn)).map(rel => path.relative(sharedRoot, path.resolve(fnRoot, "../..", rel)).split(path.sep).join("/")).sort()
+    : sharedFiles;
+  for (const sf of files) {
     const content = await readFile(path.join(sharedRoot, sf), "utf8");
     form.append("file", new Blob([content], {
       type: sf.endsWith(".js") ? "application/javascript" : "application/typescript",
